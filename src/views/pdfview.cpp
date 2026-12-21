@@ -149,6 +149,7 @@ public:
     explicit Canvas(PdfView* view)
         : m_view(view)
     {
+        setTouchBehavior(ui::TouchBehavior::SelectText);
         m_autoScroll.setInterval(kAutoScrollInterval);
         m_autoScroll.onTimeout = [this] { autoScroll(); };
     }
@@ -312,7 +313,8 @@ void PdfView::Canvas::pointerPress(const ui::PointerEvent& event)
     m_dragged = false;
     m_pressAt = event.position;
     const pdf::Link* link = m_view->linkAt(event.position);
-    m_pressedLink = link ? std::optional<pdf::Link>(*link) : std::nullopt;
+    const bool selecting = event.device == ui::PointerDevice::TouchScreen && event.clickCount > 1;
+    m_pressedLink = link && !selecting ? std::optional<pdf::Link>(*link) : std::nullopt;
     TextPosition position;
     const pdf::PageText* text = nullptr;
     m_selecting = caret(event.position, &position, &text);
@@ -938,6 +940,8 @@ void PdfView::dropOtherScales()
 
 bool PdfView::scroll(const ui::ScrollEvent& event)
 {
+    if (event.stop && window() && window()->touchCenter())
+        return ScrollView::scroll(event);
     if (!(event.modifiers & ui::ControlModifier)) {
         // A pan ends a running zoom, or its anchor would pull the view back.
         if (m_animation && m_animation->isRunning()) {
@@ -958,12 +962,21 @@ bool PdfView::gesture(const ui::GestureEvent& event)
 {
     if (event.type == ui::GestureEvent::Type::PinchBegin) {
         m_pinchScale = 1;
+        if (window() && window()->touchCenter())
+            zoomTo(m_zoom, mapFromWindow(*window()->touchCenter()), false);
         return true;
     }
     if (event.type == ui::GestureEvent::Type::PinchUpdate) {
         const double delta = event.scale / m_pinchScale;
         m_pinchScale = event.scale;
-        zoomTo(m_zoom * delta, m_pointer, false);
+        if (window() && window()->touchCenter()) {
+            m_anchorView = mapFromWindow(*window()->touchCenter());
+            const double target = std::clamp(m_zoom * delta, minimumZoom(), maximumZoom());
+            m_fitted = std::abs(target - fitZoom()) < 0.0001;
+            setZoom(target);
+        } else {
+            zoomTo(m_zoom * delta, m_pointer, false);
+        }
         return true;
     }
     return event.type == ui::GestureEvent::Type::PinchEnd;

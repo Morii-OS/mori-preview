@@ -219,6 +219,39 @@ TEST_F(PdfUiTest, KeysGoThroughThePagesAndScreenfuls)
     EXPECT_TRUE(settled(window));
 }
 
+TEST_F(PdfUiTest, PinchingThePageFollowsTheFingers)
+{
+    PreviewWindow& window = openPdf(writeFile(directory.filePath("sample.pdf"), samplePdf()));
+    PdfView* view = window.pdfPage()->view();
+    ASSERT_TRUE(settled(window));
+    const double fit = view->zoom();
+    const PointF center = windowPoint(window, 0, {150, 100});
+    const PointF left = center - PointF{30, 0};
+    TestInput::touchDown(window.window(), 1, left, 1000);
+    TestInput::touchDown(window.window(), 2, center + PointF{30, 0}, 1010);
+    TestInput::touchMotion(window.window(), 1, left - PointF{60, 0}, 1030);
+    TestInput::touchUp(window.window(), 2, 1060);
+    TestInput::touchUp(window.window(), 1, 1070);
+    EXPECT_NEAR(view->zoom(), fit * 2, 1e-6);
+    const PointF after = windowPoint(window, 0, {150, 100});
+    EXPECT_NEAR(after.x, center.x - 30, 1);
+    EXPECT_NEAR(after.y, center.y, 1);
+
+    ASSERT_TRUE(settled(window));
+    const PointF start = windowPoint(window, 0, {150, 100});
+    TestInput::touchDown(window.window(), 1, start, 1200);
+    TestInput::touchMotion(window.window(), 1, start - PointF{30, 0}, 1220);
+    TestInput::touchDown(window.window(), 2, start + PointF{30, 0}, 1240);
+    const PointF anchor = windowPoint(window, 0, {150, 100});
+    TestInput::touchMotion(window.window(), 2, start + PointF{60, 0}, 1260);
+    TestInput::touchUp(window.window(), 1, 1280);
+    TestInput::touchUp(window.window(), 2, 1300);
+    const PointF moved = windowPoint(window, 0, {150, 100});
+    EXPECT_NEAR(view->zoom(), fit * 3, 1e-6);
+    EXPECT_NEAR(moved.x, start.x + 15 + (anchor.x - start.x) * 1.5, 1);
+    EXPECT_NEAR(moved.y, start.y + (anchor.y - start.y) * 1.5, 1);
+}
+
 TEST_F(PdfUiTest, ZoomKeepsThePointUnderThePointerAndDrawsSharpAtRest)
 {
     PreviewWindow& window = openPdf(writeFile(directory.filePath("sample.pdf"), samplePdf()));
